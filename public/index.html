@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="si">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SD HUB — WhatsApp Bot Hub</title>
+  <style>
+    :root { --bg:#060a14; --card:#0f172a; --cyan:#22d3ee; --green:#22c55e; --text:#f1f5f9; }
+    * { box-sizing:border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin:0; min-height:100vh; display:grid; place-items:center; padding:16px; background:radial-gradient(circle at 15% 15%, #162e54, var(--bg) 55%); color:var(--text); }
+    .card { width:100%; max-width:460px; padding:26px; border-radius:24px; background:rgba(15,23,42,.88); border:1px solid rgba(255,255,255,.12); }
+    .badge { display:inline-block; padding:5px 12px; border-radius:999px; font-size:11px; font-weight:700; background:rgba(34,211,238,.14); color:var(--cyan); }
+    h1 { margin:12px 0 6px; font-size:24px; }
+    p.sub { margin:0 0 16px; font-size:13px; color:#94a3b8; }
+    label { display:block; font-size:12px; color:#cbd5e1; margin:10px 0 5px; font-weight:600; }
+    input, textarea { width:100%; padding:13px 14px; border-radius:12px; border:1px solid rgba(255,255,255,.14); background:#070d1b; color:#fff; font-size:14px; }
+    .warn { margin:12px 0; padding:10px 12px; border-radius:12px; font-size:12px; background:rgba(245,158,11,.12); border:1px solid rgba(245,158,11,.35); color:#fde68a; }
+    .check { display:flex; align-items:flex-start; gap:8px; margin:12px 0; font-size:12px; color:#cbd5e1; }
+    .check input { width:auto; margin-top:2px; }
+    .check a { color:var(--cyan); }
+    button { width:100%; padding:13px; border:0; border-radius:12px; font-size:15px; font-weight:700; background:linear-gradient(135deg, var(--green), var(--cyan)); color:#041018; cursor:pointer; }
+    button.danger { margin-top:10px; background:rgba(239,68,68,.18); color:#fca5a5; border:1px solid rgba(239,68,68,.4); }
+    .pair-box { display:none; margin-top:16px; padding:16px; border-radius:16px; text-align:center; background:#060c18; border:1px dashed rgba(34,211,238,.55); }
+    .code { font-size:30px; letter-spacing:5px; font-weight:800; color:var(--cyan); margin:6px 0; }
+    footer { margin-top:16px; text-align:center; font-size:12px; }
+    footer a { color:var(--cyan); text-decoration:none; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <span class="badge">SD HUB • SAFE PAIRING</span>
+    <h1>WhatsApp Bot Hub</h1>
+    <p class="sub">Linked Devices → Pairing Code එකෙන් ඔබේ WhatsApp එකට auto-reply bot එක සම්බන්ධ කරන්න.</p>
+
+    <label>Phone Number (Country code එක්ක)</label>
+    <input id="phone" type="tel" placeholder="947XXXXXXXX" />
+
+    <label>Default Auto-Reply Message (optional)</label>
+    <textarea id="replyMessage" placeholder="ආයුබෝවන්! මම දැන් busy. ඉක්මනින් පිළිතුරු දෙන්නම්."></textarea>
+
+    <div class="warn">⚠️ නිල Meta API එකක් නොවන නිසා ප්‍රධාන බැංකු/අත්‍යවශ්‍ය numbers භාවිත නොකරන්න.</div>
+
+    <label class="check">
+      <input id="terms" type="checkbox" />
+      <span>මම <a href="/privacy.html" target="_blank">Privacy Policy & Terms</a> කියවා එකඟ වෙමි.</span>
+    </label>
+
+    <button id="pairBtn" onclick="pairBot()">Get Pairing Code</button>
+
+    <div id="pairBox" class="pair-box">
+      <div style="font-size:11px; opacity:.8;">PAIRING CODE</div>
+      <div id="code" class="code">---- ----</div>
+      <div id="status" style="font-size:13px; color:#93c5fd;">WhatsApp එකේ code එක ඇතුළු කරන්න...</div>
+      <button class="danger" onclick="logoutBot()">Disconnect & Delete My Session</button>
+    </div>
+
+    <footer><a href="/privacy.html">Privacy Policy & Terms</a></footer>
+  </div>
+
+  <script>
+    let currentUserId = null, pollTimer = null;
+    async function pairBot() {
+      const phone = document.getElementById("phone").value.trim();
+      const replyMessage = document.getElementById("replyMessage").value.trim();
+      const acceptedTerms = document.getElementById("terms").checked;
+      if (!acceptedTerms) return alert("Privacy Policy එකට එකඟ වන්න.");
+      const btn = document.getElementById("pairBtn");
+      btn.disabled = true; btn.textContent = "Generating...";
+      try {
+        const res = await fetch("/api/pair", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ phone, replyMessage, acceptedTerms })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Error");
+        currentUserId = data.userId;
+        document.getElementById("pairBox").style.display = "block";
+        document.getElementById("code").textContent = data.code;
+        clearInterval(pollTimer);
+        pollTimer = setInterval(async () => {
+          const sRes = await fetch("/api/status/" + currentUserId);
+          const sData = await sRes.json();
+          if (sData.status === "connected") {
+            document.getElementById("status").textContent = "✅ Connected! Bot සක්‍රීයයි.";
+            clearInterval(pollTimer);
+          }
+        }, 3000);
+      } catch (e) { alert(e.message); }
+      finally { btn.disabled = false; btn.textContent = "Get Pairing Code"; }
+    }
+    async function logoutBot() {
+      if (!currentUserId) return;
+      const res = await fetch("/api/logout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: currentUserId })
+      });
+      const data = await res.json();
+      alert(data.message || "Disconnected");
+      document.getElementById("pairBox").style.display = "none";
+      clearInterval(pollTimer);
+    }
+  </script>
+</body>
+</html>
